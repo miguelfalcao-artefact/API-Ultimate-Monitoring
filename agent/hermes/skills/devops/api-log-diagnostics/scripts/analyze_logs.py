@@ -9,6 +9,7 @@ import html
 import json
 import math
 import os
+import re
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +33,12 @@ STATUS_MEANINGS = {
     504: "An upstream service took too long to respond.",
 }
 
+TEXT_STATUS = re.compile(r"\b(?:status|http)\s*[:=]?\s*(?P<status>[1-5]\d\d)\b", re.IGNORECASE)
+TEXT_LATENCY = re.compile(r"\b(?:latency|duration|response[_ ]?time)\s*[:=]?\s*(?P<latency>\d+(?:\.\d+)?)\s*ms\b", re.IGNORECASE)
+TEXT_TIMESTAMP = re.compile(r"(?P<timestamp>\d{4}-\d{2}-\d{2}T[^\s]+)")
+TEXT_REQUEST_ID = re.compile(r"\brequest[_ -]?id\s*[:=]\s*(?P<request_id>[^\s,]+)", re.IGNORECASE)
+TEXT_ENDPOINT = re.compile(r"\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(?P<endpoint>/[^\s]+)")
+
 
 def nearest_rank(values: list[float], percentile: float) -> float | None:
     if not values:
@@ -48,30 +55,85 @@ def atomic_write(path: Path, content: str) -> None:
     temporary.replace(path)
 
 
-def parse_requests(path: Path) -> tuple[list[dict], list[str]]:
+def _validated_records(items: list[object], source_label: str = "record") -> tuple[list[dict], list[str]]:
     records: list[dict] = []
     warnings: list[str] = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            item = json.loads(line)
-        except json.JSONDecodeError:
-            warnings.append(f"line {number}: malformed JSON")
-            continue
+    for number, item in enumerate(items, 1):
         if not isinstance(item, dict):
-            warnings.append(f"line {number}: record is not an object")
+            warnings.append(f"{source_label} {number}: record is not an object")
             continue
         status = item.get("status")
         latency = item.get("latency_ms")
         if isinstance(status, bool) or not isinstance(status, int) or not 100 <= status <= 599:
-            warnings.append(f"line {number}: invalid HTTP status")
+            warnings.append(f"{source_label} {number}: invalid HTTP status")
             continue
         if isinstance(latency, bool) or not isinstance(latency, (int, float)) or latency < 0:
-            warnings.append(f"line {number}: invalid latency")
+            warnings.append(f"{source_label} {number}: invalid latency")
             continue
         records.append(item)
     return records, warnings
+
+
+def _parse_text_records(content: str) -> tuple[list[dict], list[str]]:
+    records: list[dict] = []
+    warnings: list[str] = []
+    for number, line in enumerate(content.splitlines(), 1):
+        if not line.strip():
+            continue
+        status_match = TEXT_STATUS.search(line)
+        latency_match = TEXT_LATENCY.search(line)
+        if not status_match or not latency_match:
+            warnings.append(f"line {number}: unsupported text log record")
+            continue
+        record: dict[str, object] = {
+            "status": int(status_match.group("status")),
+            "latency_ms": float(latency_match.group("latency")),
+            "message": line.strip(),
+        }
+        if timestamp_match := TEXT_TIMESTAMP.search(line):
+            record["ts"] = timestamp_match.group("timestamp")
+        if request_match := TEXT_REQUEST_ID.search(line):
+            record["request_id"] = request_match.group("request_id")
+        if endpoint_match := TEXT_ENDPOINT.search(line):
+            record["path"] = endpoint_match.group("endpoint")
+        records.append(record)
+    return records, warnings
+
+
+def detect_input_format(path: Path) -> str:
+    """Detect JSON, JSONL, or supported text-log input by content."""
+    content = path.read_text(encoding="utf-8")
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError:
+        parsed = None
+    if isinstance(parsed, dict):
+        return "json"
+    nonblank = [line.strip() for line in content.splitlines() if line.strip()]
+    if nonblank and any(line.startswith(("{", "[")) for line in nonblank):
+        return "jsonl"
+    return "text"
+
+
+def parse_requests(path: Path) -> tuple[list[dict], list[str]]:
+    """Parse complete JSON, JSONL, or text logs and validate request fields."""
+    content = path.read_text(encoding="utf-8")
+    input_format = detect_input_format(path)
+    if input_format == "json":
+        return _validated_records([json.loads(content)], "record")
+    if input_format == "jsonl":
+        items: list[object] = []
+        warnings: list[str] = []
+        for number, line in enumerate(content.splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                items.append(json.loads(line))
+            except json.JSONDecodeError:
+                warnings.append(f"line {number}: malformed JSON")
+        records, validation_warnings = _validated_records(items, "line")
+        return records, warnings + validation_warnings
+    return _parse_text_records(content)
 
 
 def mask_request_id(value: object) -> str | None:
@@ -145,6 +207,7 @@ def classification(statuses: Counter, errors: Counter, latencies: list[float]) -
 
 def analyze(source: Path, output: Path, source_root: Path | None = None, filename_stamp: str | None = None) -> dict:
     records, warnings = parse_requests(source)
+    input_format = detect_input_format(source)
     statuses = Counter(record["status"] for record in records)
     errors = Counter(record.get("error_code") for record in records if record.get("error_code"))
     latencies = [float(record["latency_ms"]) for record in records]
@@ -170,6 +233,7 @@ def analyze(source: Path, output: Path, source_root: Path | None = None, filenam
         "analysis_id": f"{source.stem}-{digest[:12]}",
         "generated_at": generated_at,
         "sources": [str(source)],
+        "input_format": input_format,
         "classification": {"primary": primary, "secondary": secondary, "confidence": "medium" if matches_evidence(primary, total) else "low"},
         "metrics": metrics,
         "critical_events": [error for error, _ in errors.most_common()],
