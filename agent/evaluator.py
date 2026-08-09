@@ -11,8 +11,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 try:
-    from .config import (CSV_PATH, INCIDENT_DB_PATH, alert_webhook_url, incident_recovery_seconds,
-                         monitoring_service, rolling_windows_minutes, synthetic_settings)
+    from .config import (
+        CSV_PATH,
+        INCIDENT_DB_PATH,
+        alert_webhook_url,
+        incident_recovery_seconds,
+        monitoring_service,
+        rolling_windows_minutes,
+        synthetic_settings,
+    )
     from .incidents import IncidentStore
     from .metrics import rolling_metrics
     from .notifications import incident_payload, send_webhook
@@ -20,8 +27,13 @@ try:
     from .synthetic import check_endpoint
 except ImportError:  # pragma: no cover - exercised by direct CLI execution.
     from config import (
-        CSV_PATH, INCIDENT_DB_PATH, alert_webhook_url, incident_recovery_seconds,
-        monitoring_service, rolling_windows_minutes, synthetic_settings,
+        CSV_PATH,
+        INCIDENT_DB_PATH,
+        alert_webhook_url,
+        incident_recovery_seconds,
+        monitoring_service,
+        rolling_windows_minutes,
+        synthetic_settings,
     )
     from incidents import IncidentStore
     from metrics import rolling_metrics

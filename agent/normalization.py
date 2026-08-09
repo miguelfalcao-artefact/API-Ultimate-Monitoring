@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import re
+from datetime import datetime, timezone
 from typing import Mapping
-
 
 _SENSITIVE_KEY = re.compile(
     r"(?:authorization|proxy[-_]authorization|cookie|set-cookie|password|passwd|secret|"

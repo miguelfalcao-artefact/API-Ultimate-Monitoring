@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-
 # Relative environment paths are anchored here so commands work from any cwd.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
