@@ -110,7 +110,10 @@ def log_family(path: Path) -> list[Path]:
 def main() -> int:
     """Parse settings and run one collection pass or the polling loop."""
     parser = argparse.ArgumentParser(description="Collect new JSONL logs into a cumulative CSV every 30 seconds")
-    parser.add_argument("--api-log", type=Path, action="append", help="JSONL source; repeat for multiple sources (rotated siblings are included)")
+    parser.add_argument(
+        "--api-log", type=Path, action="append",
+        help="JSONL source; repeat for multiple sources (rotated siblings are included)",
+    )
     parser.add_argument("--csv", type=Path, default=CSV_PATH)
     parser.add_argument("--interval", type=float, default=30.0)
     parser.add_argument("--once", action="store_true")
@@ -126,7 +129,11 @@ def main() -> int:
     input_files = list(dict.fromkeys(file for source in sources for file in log_family(source)))
     destination = args.csv.resolve()
     known_ids = read_known_ids(destination)
-    print(json.dumps({"status": "MONITORING", "sources": [str(path) for path in input_files], "interval_seconds": args.interval}), flush=True)
+    print(json.dumps({
+        "status": "MONITORING",
+        "sources": [str(path) for path in input_files],
+        "interval_seconds": args.interval,
+    }), flush=True)
 
     while True:
         try:
@@ -138,7 +145,14 @@ def main() -> int:
                 source_added, source_warnings = collect(source, destination, known_ids)
                 added += source_added
                 warnings.extend(f"{source.name}: {warning}" for warning in source_warnings)
-            print(json.dumps({"status": "UPDATED" if added else "UNCHANGED", "added": added, "total": len(known_ids), "csv": str(destination), "sources": [str(path) for path in input_files], "warnings": warnings}), flush=True)
+            print(json.dumps({
+                "status": "UPDATED" if added else "UNCHANGED",
+                "added": added,
+                "total": len(known_ids),
+                "csv": str(destination),
+                "sources": [str(path) for path in input_files],
+                "warnings": warnings,
+            }), flush=True)
         except OSError as exc:
             print(json.dumps({"status": "ERROR", "error": type(exc).__name__, "message": str(exc)}), flush=True)
             if args.once:

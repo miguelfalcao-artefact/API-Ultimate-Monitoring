@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-
 # Relative environment paths are anchored here so commands work from any cwd.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,7 +17,8 @@ def path_setting(name: str, default: str) -> Path:
 
 def log_paths() -> list[Path]:
     """Return one or more JSONL inputs from the platform path separator list."""
-    configured = os.environ.get("API_LOG_PATHS", "logs/api.jsonl")
+    # No bundled fixture is assumed; production or test inputs must be explicit.
+    configured = os.environ.get("API_LOG_PATHS", "")
     return [
         path if path.is_absolute() else PROJECT_ROOT / path
         for item in configured.split(os.pathsep)

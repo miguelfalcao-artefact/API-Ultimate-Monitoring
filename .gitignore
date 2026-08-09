@@ -3,6 +3,11 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
 # Local secrets and machine-specific production configuration.
 .env
@@ -12,6 +17,14 @@ runtime/
 reports/
 logs/
 *.tmp-*
+*.sqlite
+*.sqlite3
+*.db
+.lint-reports/
+
+# Local logs and operating-system files.
+*.log
+.DS_Store
 
 # Local fixtures and traffic generators used only for development/testing.
 mock_api/

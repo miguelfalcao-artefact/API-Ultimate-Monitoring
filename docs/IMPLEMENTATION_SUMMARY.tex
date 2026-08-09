@@ -100,6 +100,10 @@ The project also gained:
     \item Updated README, architecture documentation, environment configuration, and implementation roadmap.
 \end{itemize}
 
+\subsection{API diagnostics steps}
+
+The diagnostic analyzer also completed two focused maintenance steps. First, source-reference formatting was extracted into \texttt{format\_source\_reference()}, eliminating the Python f-string quote conflict that caused CI syntax failures. Second, the analyzer now detects complete JSON objects, JSONL streams, and supported text logs by content rather than relying on file extensions. It preserves malformed-input warnings and records the detected \texttt{input\_format} in \texttt{metadata.json}.
+
 \section{Validation}
 
 The implementation was validated with 19 automated tests covering collection, deduplication, log rotation, metrics, timestamp boundaries, freshness, HTML escaping, source references, rule evaluation, incident deduplication, redaction, synthetic checks, and notification payloads.
@@ -112,6 +116,8 @@ python3 -m compileall -q agent
 bash -n scripts/run_monitor.sh
 git diff --check
 \end{verbatim}
+
+The repository fixture was analyzed end to end and produced valid Markdown, HTML, and JSON artifacts. The Hermes pytest suite could not run in the current environment because no pytest-enabled virtual environment is installed; the focused assertions and syntax checks passed.
 
 \section{Remaining Work}
 

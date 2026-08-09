@@ -135,7 +135,11 @@ def rolling_metrics(
         if minutes <= 0:
             raise ValueError("window durations must be positive")
         start = end - timedelta(minutes=minutes)
-        selected = [(row, timestamp, status, latency) for row, timestamp, status, latency in normalized if start <= timestamp <= end]
+        selected = [
+            (row, timestamp, status, latency)
+            for row, timestamp, status, latency in normalized
+            if start <= timestamp <= end
+        ]
         status_counts = Counter(status for _, _, status, _ in selected)
         route_counts = Counter((row.get("route") or row.get("path") or "unknown") for row, _, _, _ in selected)
         latencies = [latency for _, _, _, latency in selected]
@@ -154,7 +158,10 @@ def rolling_metrics(
     return result
 
 
-def telemetry_freshness(rows: Iterable[dict[str, str]], now: datetime | None = None, stale_after_seconds: int = 120) -> dict[str, object]:
+def telemetry_freshness(
+    rows: Iterable[dict[str, str]], now: datetime | None = None,
+    stale_after_seconds: int = 120,
+) -> dict[str, object]:
     """Classify valid telemetry as ``No data``, ``Fresh``, or ``Stale``."""
     if stale_after_seconds < 0:
         raise ValueError("stale_after_seconds must not be negative")
@@ -170,7 +177,12 @@ def telemetry_freshness(rows: Iterable[dict[str, str]], now: datetime | None = N
     else:
         age = max(0.0, (end - latest).total_seconds())
         state = "Fresh" if age <= stale_after_seconds else "Stale"
-    return {"state": state, "latest_event": latest.isoformat().replace("+00:00", "Z") if latest else None, "age_seconds": round(age, 2) if age is not None else None, "stale_after_seconds": stale_after_seconds}
+    return {
+        "state": state,
+        "latest_event": latest.isoformat().replace("+00:00", "Z") if latest else None,
+        "age_seconds": round(age, 2) if age is not None else None,
+        "stale_after_seconds": stale_after_seconds,
+    }
 
 
 def aggregate_requests(rows: Iterable[dict[str, str]]) -> RequestAggregate:
@@ -202,4 +214,7 @@ def aggregate_requests(rows: Iterable[dict[str, str]]) -> RequestAggregate:
         for _, name, _ in error_groups
     })
     route_counts = Counter((row.get("route") or row.get("path") or "unknown") for row, _, _ in valid)
-    return RequestAggregate(valid, total, successes, failures, latencies, status_counts, error_groups, error_counts, route_counts)
+    return RequestAggregate(
+        valid, total, successes, failures, latencies, status_counts,
+        error_groups, error_counts, route_counts,
+    )

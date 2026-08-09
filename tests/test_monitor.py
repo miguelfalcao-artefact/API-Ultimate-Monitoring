@@ -48,7 +48,13 @@ class MonitorTests(unittest.TestCase):
             root = Path(directory)
             source = root / "api.jsonl"
             destination = root / "logs.csv"
-            source.write_text(json.dumps({"event": "http_request", "status": 200, "latency_ms": 1, "message": "Bearer secret-token", "password": "secret"}) + "\n", encoding="utf-8")
+            source.write_text(
+                json.dumps({
+                    "event": "http_request", "status": 200, "latency_ms": 1,
+                    "message": "Bearer secret-token", "password": "secret",
+                }) + "\n",
+                encoding="utf-8",
+            )
             collect(source, destination, set())
             content = destination.read_text(encoding="utf-8")
             self.assertNotIn("secret-token", content)

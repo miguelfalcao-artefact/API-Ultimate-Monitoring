@@ -13,6 +13,9 @@ The first execution pass has been applied to the repository:
 - **Phase 5:** basic generic webhook complete — opening/recovery payload delivery is available. Retry history, cooldown updates, and provider adapters remain.
 - **Phase 6:** redaction complete — common credential, token, cookie, and payment fields are redacted before CSV persistence. Indexed event storage, retention, and server hardening remain.
 - **Phase 7:** baseline CI/package metadata complete. Deployment packaging, load testing, and operational certification remain.
+- **API diagnostics Step 1:** complete — extracted `format_source_reference()` to remove the Python f-string quote conflict and added formatting regression coverage.
+- **API diagnostics Step 2:** complete — `analyze_logs.py` now detects complete JSON, JSONL, and supported text logs by content, preserves malformed-input warnings, and records `input_format` in `metadata.json`.
+- **API diagnostics validation:** complete — syntax compilation, focused assertions, and an end-to-end fixture analysis produced valid Markdown, HTML, and JSON artifacts. The Hermes pytest runner still requires a pytest-enabled virtual environment.
 
 The remaining tasks below are still the authoritative follow-up specification; do not mark them complete without implementing and testing their acceptance criteria.
 

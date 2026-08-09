@@ -1,8 +1,8 @@
 # E-commerce API Diagnostic Agent
 
-This project monitors an e-commerce mock API with three cooperating processes: a collector stores every new log record in one cumulative CSV, an evaluator detects rolling-window anomalies and maintains incidents, and a dashboard agent reads the CSV/incident store and updates one HTML report.
+This project provides a generic API monitoring agent with three cooperating processes: a collector stores every new log record in one cumulative CSV, an evaluator detects rolling-window anomalies and maintains incidents, and a dashboard agent reads the CSV/incident store and updates one HTML report.
 
-The mock API and traffic generator are local test fixtures and are excluded from version control. Production inputs are configured through environment variables, without changing agent code.
+Application logs and source code are supplied by the deployment environment through configuration; no specific API implementation or bundled traffic generator is required.
 
 The collector checks the API log every **30 seconds**. The dashboard watches the CSV and rewrites the same HTML file only when the CSV changes.
 
@@ -11,14 +11,9 @@ The collector checks the API log every **30 seconds**. The dashboard watches the
 ```text
 agent/
 ├── monitor.py       JSONL-to-CSV collector
+├── evaluator.py     rolling metrics and incident evaluator
 ├── dashboard.py     CSV-to-HTML dashboard agent
 └── hermes/          Hermes Agent framework and api-log-diagnostics skill
-mock_api/            Observed e-commerce API source
-error_generator/
-└── gen_api_logs.py  Error and traffic generator
-logs/
-├── api.jsonl        API and application JSONL input
-└── domain-events.jsonl  Business-event fixture (not yet correlated)
 scripts/
 └── run_monitor.sh   Continuous 30-second testing entry point
 reports/             One continuously updated HTML dashboard
@@ -30,18 +25,16 @@ docs/
 ## Requirements
 
 - Python 3.11 or newer.
-- The included API and error-generator logs.
+- A configured JSONL API log path and source root when running against a real service.
 - No external network connection is required for log analysis.
 - Hermes model credentials are needed only when running the complete interactive Hermes framework; the deterministic monitor works without them.
 
 ## Inputs
 
-The monitor reads:
+The monitor reads configured inputs:
 
-- `logs/api.jsonl` — configured request and application events, including rotated siblings such as `api.jsonl.1`.
-- Additional API JSONL files may be supplied through `API_LOG_PATHS`.
-- `logs/domain-events.jsonl` is a fixture for future correlation and is not currently ingested by the collector.
-- `mock_api/` — source code searched for matching routes and error definitions.
+- `API_LOG_PATHS` — one or more request/application JSONL files, including rotated siblings.
+- `API_SOURCE_ROOT` — the application source checkout searched for matching routes and error definitions.
 
 ## Run one collection and dashboard update
 
@@ -73,7 +66,7 @@ cp .env.example .env
 
 The runner loads `.env`. Command-line options such as `--api-log`, `--source-root`, `--csv`, and `--html` still override the environment-backed defaults when invoking either Python agent directly. The agent reads local or mounted log files; it does not require network access to the production API.
 
-The two agents:
+The three processes:
 
 1. Read every valid JSON object from the source log.
 2. Use a stable SHA-256 record ID to append only unseen records to `runtime/logs.csv`.
@@ -119,20 +112,15 @@ python3 agent/evaluator.py --once
 # Continuous 30-second test monitoring
 ./scripts/run_monitor.sh
 
-# Run the error generator when a new synthetic stream is needed
-python3 error_generator/gen_api_logs.py --out-dir error_generator/logs
-
 # Run the dependency-free regression suite
 python3 -m unittest discover -s tests -v
 ```
-
-The error generator runs until interrupted with `Ctrl+C`.
 
 Synthetic checks are disabled by default. Set `SYNTHETIC_ENABLED=true` and configure `SYNTHETIC_URL` in `.env` to enable an opt-in health check. Set `ALERT_WEBHOOK_URL` to deliver new and recovered incident notifications to a generic JSON webhook.
 
 ## Safety behavior
 
-- Input logs and mock API source code are read-only.
+- Configured input logs and application source code are read-only.
 - The monitor does not automatically modify application code.
 - HTML values are escaped.
 - Duplicate source records are not appended to the CSV.
@@ -143,7 +131,7 @@ See [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md) for the sta
 
 ## Troubleshooting
 
-- **Missing log:** set `API_LOG_PATHS` to an existing JSONL file, or pass `--api-log` directly. The collector validates each configured source at startup.
+- **Missing log:** set `API_LOG_PATHS` to an existing JSONL file, or pass `--api-log` directly. The collector requires an explicit source and validates it at startup.
 - **Invalid source root:** set `API_SOURCE_ROOT` to an existing directory. The dashboard uses it only for bounded source-code investigation hints.
 - **Port already in use:** set `DASHBOARD_PORT` to another local port, or run `python3 agent/dashboard.py --once` without `--serve`.
 - **No request metrics:** records are retained, but only `event=http_request` rows with numeric `status` and `latency_ms` are included in request aggregates.
