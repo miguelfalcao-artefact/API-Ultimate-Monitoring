@@ -19,17 +19,19 @@ readonly collector_interval="${COLLECTOR_INTERVAL_SECONDS:-30}"
 readonly dashboard_interval="${DASHBOARD_INTERVAL_SECONDS:-2}"
 readonly dashboard_host="${DASHBOARD_HOST:-127.0.0.1}"
 readonly dashboard_port="${DASHBOARD_PORT:-8000}"
+readonly evaluator_interval="${EVALUATOR_INTERVAL_SECONDS:-2}"
 
 collector_pid=""
 dashboard_pid=""
+evaluator_pid=""
 
 cleanup() {
   # Stop whichever children started; wait prevents zombie processes.
   local pid
-  for pid in "$collector_pid" "$dashboard_pid"; do
+  for pid in "$collector_pid" "$dashboard_pid" "$evaluator_pid"; do
     [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true
   done
-  for pid in "$collector_pid" "$dashboard_pid"; do
+  for pid in "$collector_pid" "$dashboard_pid" "$evaluator_pid"; do
     [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
   done
 }
@@ -52,5 +54,10 @@ python3 agent/dashboard.py \
   &
 dashboard_pid=$!
 
+python3 agent/evaluator.py \
+  --interval "$evaluator_interval" \
+  &
+evaluator_pid=$!
+
 # Exit when either child exits; the trap then stops the remaining process.
-wait -n "$collector_pid" "$dashboard_pid"
+wait -n "$collector_pid" "$dashboard_pid" "$evaluator_pid"

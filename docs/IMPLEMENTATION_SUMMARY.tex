@@ -1,0 +1,133 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\title{API Monitoring Agent\\Implementation Summary}
+\author{Hackton Project}
+\date{August 2026}
+
+\begin{document}
+
+\maketitle
+
+\section{Executive Summary}
+
+The project was upgraded from a local log collector and lifetime dashboard into a tested API monitoring core. The new implementation adds recent-window analysis, configurable anomaly detection, persistent incident tracking, optional synthetic health checks, webhook notifications, and sensitive-data redaction.
+
+The implementation was committed on branch \texttt{feat-monitoring-agent-roadmap} in commit \texttt{433f535}.
+
+\section{Before the Update}
+
+The original system had two cooperating processes:
+
+\begin{itemize}[leftmargin=*]
+    \item A collector read JSONL logs and appended deduplicated records to a cumulative CSV file.
+    \item A dashboard read the CSV and generated one live HTML report.
+\end{itemize}
+
+The dashboard provided lifetime request counts, error rates, routes, HTTP statuses, latency percentiles, source-code hints, and a machine-readable payload. It did not evaluate recent incidents, persist incident state, perform active health checks, or send alerts. There was no automated regression suite.
+
+\section{After the Update}
+
+The runtime now contains three cooperating processes:
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Collector:} reads and deduplicates source logs, redacting sensitive values before persistence.
+    \item \textbf{Evaluator:} calculates recent metrics, applies detection rules, and maintains incidents in SQLite.
+    \item \textbf{Dashboard:} displays lifetime context, recent health, telemetry freshness, and active incidents.
+\end{enumerate}
+
+The continuous runner supervises all three processes through \texttt{scripts/run\_monitor.sh}.
+
+\section{Implemented Changes}
+
+\subsection{Metrics and telemetry}
+
+The system now supports configurable 1-, 5-, 15-, and 60-minute rolling windows. It calculates request totals, success and error rates, HTTP status totals, route counts, and p50/p95/p99 latency for each window. ISO-8601 timestamps are normalized to UTC. Telemetry is classified as \textit{Fresh}, \textit{Stale}, or \textit{No data}; old successful records are no longer presented as current healthy traffic.
+
+\subsection{Detection rules}
+
+Configurable rules detect:
+
+\begin{itemize}[leftmargin=*]
+    \item Recent error-rate threshold violations.
+    \item Recent p95 latency threshold violations.
+    \item Bursts of HTTP 502 responses.
+    \item OOM and exit-code evidence.
+    \item Database connection-pool starvation.
+    \item Database schema or migration mismatch patterns.
+    \item IAM and access-denied patterns.
+\end{itemize}
+
+Each rule returns structured evidence, severity, impacted routes, and recommended actions without directly coupling detection to presentation or notification delivery.
+
+\subsection{Incident lifecycle}
+
+Incidents are persisted in \texttt{runtime/incidents.sqlite}. The lifecycle supports opening, repeated observation, acknowledgement, recovery, and reopening. Stable incident keys prevent duplicate incidents during repeated evaluator cycles. State transitions are recorded in an incident history table.
+
+\subsection{Dashboard}
+
+The canonical generated page is \texttt{reports/api/dashboard.html}. It now includes:
+
+\begin{itemize}[leftmargin=*]
+    \item An active-incidents table in the business view.
+    \item Recent health-window metrics in the developer view.
+    \item Freshness and stale-telemetry indicators.
+    \item Rolling-window and incident data in the structured machine payload.
+    \item Machine payload schema version \texttt{2.2}.
+\end{itemize}
+
+\subsection{Synthetic checks and notifications}
+
+Optional synthetic HTTP checks classify expected-status, timeout, connection, and HTTP failures. They are disabled by default and are evaluated through the same incident engine. A generic JSON webhook can receive incident-opened and incident-resolved events.
+
+\subsection{Security and reliability}
+
+Common authorization headers, cookies, passwords, API keys, tokens, bearer credentials, and payment-security fields are redacted recursively before CSV persistence. The original event is still used to calculate a stable record identifier, preserving deduplication across rereads.
+
+The project also gained:
+
+\begin{itemize}[leftmargin=*]
+    \item A reusable metrics and normalization layer.
+    \item Standard-library regression tests.
+    \item Pytest configuration for CI environments.
+    \item GitHub Actions checks for tests, compilation, shell syntax, and linting.
+    \item Updated README, architecture documentation, environment configuration, and implementation roadmap.
+\end{itemize}
+
+\section{Validation}
+
+The implementation was validated with 19 automated tests covering collection, deduplication, log rotation, metrics, timestamp boundaries, freshness, HTML escaping, source references, rule evaluation, incident deduplication, redaction, synthetic checks, and notification payloads.
+
+The following checks passed:
+
+\begin{verbatim}
+python3 -m unittest discover -s tests -v
+python3 -m compileall -q agent
+bash -n scripts/run_monitor.sh
+git diff --check
+\end{verbatim}
+
+\section{Remaining Work}
+
+The implementation is a strong monitoring core, but the following production-hardening tasks remain:
+
+\begin{itemize}[leftmargin=*]
+    \item Multi-step synthetic transaction sequences.
+    \item Webhook retry history, cooldown updates, and provider adapters.
+    \item Indexed event storage and source-file offset tracking for high volume.
+    \item Retention and archival policies.
+    \item Dashboard security headers and optional authentication.
+    \item Load testing, deployment packaging, backup, restore, and operational certification.
+\end{itemize}
+
+\section{Conclusion}
+
+The project has moved from passive lifetime reporting to an extensible monitoring architecture. It can now identify recent degradation, preserve incident state, expose evidence to humans and downstream agents, and integrate optional active checks and notifications while maintaining a tested local workflow.
+
+\end{document}
