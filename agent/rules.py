@@ -89,35 +89,71 @@ def evaluate_rules(
         candidates.append(IncidentCandidate(
             "error_rate", "critical" if selected.error_rate >= 20 else "warning",
             "Recent error rate exceeded threshold", f"error_rate:{scope}",
-            {"window_minutes": selected.minutes, "error_rate_percent": round(selected.error_rate, 2), "threshold_percent": policy.error_rate_limit_percent, "requests": selected.total},
+            {
+                "window_minutes": selected.minutes,
+                "error_rate_percent": round(selected.error_rate, 2),
+                "threshold_percent": policy.error_rate_limit_percent,
+                "requests": selected.total,
+            },
             tuple(route for route, _ in selected.route_counts.most_common(5)),
-            ("Trace affected request IDs and dependency failures around the event timestamps.", "Verify error rate returns below the threshold in the next evaluation window."),
+            (
+                "Trace affected request IDs and dependency failures around the event timestamps.",
+                "Verify error rate returns below the threshold in the next evaluation window.",
+            ),
         ))
-    p95 = sorted(selected.latencies)[max(0, math.ceil(len(selected.latencies) * .95) - 1)] if selected.latencies else None
+    p95 = (
+        sorted(selected.latencies)[max(0, math.ceil(len(selected.latencies) * .95) - 1)]
+        if selected.latencies else None
+    )
     if selected.total >= policy.min_requests_per_window and p95 is not None and p95 >= policy.p95_latency_limit_ms:
         candidates.append(IncidentCandidate(
             "latency_p95", "critical" if p95 >= policy.p95_latency_limit_ms * 2 else "warning",
             "Recent p95 latency exceeded threshold", f"latency_p95:{scope}",
-            {"window_minutes": selected.minutes, "p95_latency_ms": p95, "threshold_ms": policy.p95_latency_limit_ms, "requests": selected.total},
+            {
+                "window_minutes": selected.minutes,
+                "p95_latency_ms": p95,
+                "threshold_ms": policy.p95_latency_limit_ms,
+                "requests": selected.total,
+            },
             tuple(route for route, _ in selected.route_counts.most_common(5)),
-            ("Identify the slowest upstream dependency or route segment.", "Verify p95 latency returns below the threshold."),
+            (
+                "Identify the slowest upstream dependency or route segment.",
+                "Verify p95 latency returns below the threshold.",
+            ),
         ))
 
     one_minute = windows.get(1)
-    if one_minute and sum(count for status, count in one_minute.status_counts.items() if status == 502) >= policy.gateway_502_per_minute:
+    if one_minute and sum(
+        count for status, count in one_minute.status_counts.items() if status == 502
+    ) >= policy.gateway_502_per_minute:
         count = one_minute.status_counts[502]
         candidates.append(IncidentCandidate(
             "gateway_502_burst", "critical", "Gateway 502 burst detected", f"gateway_502:{scope}",
             {"window_minutes": 1, "count": count, "threshold": policy.gateway_502_per_minute},
             tuple(route for route, _ in one_minute.route_counts.most_common(5)),
-            ("Verify upstream process health and port binding.", "Check for startup crashes or reverse-proxy upstream disconnects."),
+            (
+                "Verify upstream process health and port binding.",
+                "Check for startup crashes or reverse-proxy upstream disconnects.",
+            ),
         ))
 
     patterns = {
-        "oom_kill": ("critical", ("oomkilled", "out of memory", "exit code 137"), "Inspect memory trends and increase allocation or stream large payloads."),
-        "database_pool_starvation": ("critical", ("timeout waiting for connection", "queuepool limit reached"), "Inspect long-running queries and connection pool utilization."),
-        "schema_mismatch": ("critical", ("does not exist", "schema", "migration"), "Compare deployed schema version with the application migration state."),
-        "iam_access_denied": ("warning", ("accessdenied", "access denied", "403 forbidden", "signature verification failed"), "Check service identity, key expiry, and permission policy changes."),
+        "oom_kill": (
+            "critical", ("oomkilled", "out of memory", "exit code 137"),
+            "Inspect memory trends and increase allocation or stream large payloads.",
+        ),
+        "database_pool_starvation": (
+            "critical", ("timeout waiting for connection", "queuepool limit reached"),
+            "Inspect long-running queries and connection pool utilization.",
+        ),
+        "schema_mismatch": (
+            "critical", ("does not exist", "schema", "migration"),
+            "Compare deployed schema version with the application migration state.",
+        ),
+        "iam_access_denied": (
+            "warning", ("accessdenied", "access denied", "403 forbidden", "signature verification failed"),
+            "Check service identity, key expiry, and permission policy changes.",
+        ),
     }
     cutoff = current - timedelta(minutes=selected.minutes)
     for rule_id, (severity, needles, recommendation) in patterns.items():
@@ -130,5 +166,10 @@ def evaluate_rules(
             if any(needle in text for needle in needles):
                 evidence.append(text[:500])
         if evidence:
-            candidates.append(IncidentCandidate(rule_id, severity, f"{rule_id.replace('_', ' ').title()} detected", f"{rule_id}:{scope}", {"window_minutes": selected.minutes, "matches": evidence[:5]}, (), (recommendation,)))
+            candidates.append(IncidentCandidate(
+                rule_id, severity, f"{rule_id.replace('_', ' ').title()} detected",
+                f"{rule_id}:{scope}",
+                {"window_minutes": selected.minutes, "matches": evidence[:5]},
+                (), (recommendation,),
+            ))
     return candidates

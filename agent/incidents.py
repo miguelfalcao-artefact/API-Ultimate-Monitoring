@@ -54,14 +54,38 @@ class IncidentStore:
             row = connection.execute("SELECT * FROM incidents WHERE incident_key = ?", (candidate.key,)).fetchone()
             if row is None or row["status"] == "RESOLVED":
                 incident_id = f"INC-{uuid.uuid4().hex[:12].upper()}"
-                connection.execute("INSERT INTO incidents VALUES (?, ?, ?, ?, ?, 'OPEN', ?, ?, NULL, ?, ?, ?)", (incident_id, candidate.key, candidate.rule_id, candidate.severity, candidate.title, timestamp, timestamp, json.dumps(candidate.evidence), json.dumps(candidate.impacted_routes), json.dumps(candidate.recommendations)))
-                connection.execute("INSERT INTO incident_history (incident_id,status,at,details_json) VALUES (?,?,?,?)", (incident_id, "OPEN", timestamp, json.dumps(candidate.evidence)))
+                connection.execute(
+                    "INSERT INTO incidents VALUES (?, ?, ?, ?, ?, 'OPEN', ?, ?, NULL, ?, ?, ?)",
+                    (
+                        incident_id, candidate.key, candidate.rule_id, candidate.severity,
+                        candidate.title, timestamp, timestamp, json.dumps(candidate.evidence),
+                        json.dumps(candidate.impacted_routes), json.dumps(candidate.recommendations),
+                    ),
+                )
+                connection.execute(
+                    "INSERT INTO incident_history (incident_id,status,at,details_json) VALUES (?,?,?,?)",
+                    (incident_id, "OPEN", timestamp, json.dumps(candidate.evidence)),
+                )
             else:
                 incident_id = row["incident_id"]
-                connection.execute("UPDATE incidents SET severity=?, title=?, status=?, last_seen_at=?, resolved_at=NULL, evidence_json=?, routes_json=?, recommendations_json=? WHERE incident_id=?", (candidate.severity, candidate.title, row["status"] if row["status"] == "ACKNOWLEDGED" else "OPEN", timestamp, json.dumps(candidate.evidence), json.dumps(candidate.impacted_routes), json.dumps(candidate.recommendations), incident_id))
+                connection.execute(
+                    "UPDATE incidents SET severity=?, title=?, status=?, last_seen_at=?, "
+                    "resolved_at=NULL, evidence_json=?, routes_json=?, recommendations_json=? "
+                    "WHERE incident_id=?",
+                    (
+                        candidate.severity, candidate.title,
+                        row["status"] if row["status"] == "ACKNOWLEDGED" else "OPEN",
+                        timestamp, json.dumps(candidate.evidence),
+                        json.dumps(candidate.impacted_routes), json.dumps(candidate.recommendations),
+                        incident_id,
+                    ),
+                )
             return self.get(incident_id, connection)
 
-    def resolve_recovered(self, active_keys: Iterable[str], now: datetime | None = None, recovery_seconds: int = 0) -> list[dict[str, object]]:
+    def resolve_recovered(
+        self, active_keys: Iterable[str], now: datetime | None = None,
+        recovery_seconds: int = 0,
+    ) -> list[dict[str, object]]:
         """Resolve open incidents absent beyond the recovery grace period."""
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
@@ -76,25 +100,48 @@ class IncidentStore:
                 last_seen = datetime.fromisoformat(row["last_seen_at"].replace("Z", "+00:00"))
                 if row["incident_key"] in active or last_seen > cutoff:
                     continue
-                connection.execute("UPDATE incidents SET status='RESOLVED', resolved_at=? WHERE incident_id=?", (timestamp, row["incident_id"]))
-                connection.execute("INSERT INTO incident_history (incident_id,status,at,details_json) VALUES (?,?,?,?)", (row["incident_id"], "RESOLVED", timestamp, "{}"))
+                connection.execute(
+                    "UPDATE incidents SET status='RESOLVED', resolved_at=? WHERE incident_id=?",
+                    (timestamp, row["incident_id"]),
+                )
+                connection.execute(
+                    "INSERT INTO incident_history (incident_id,status,at,details_json) VALUES (?,?,?,?)",
+                    (row["incident_id"], "RESOLVED", timestamp, "{}"),
+                )
                 resolved.append(self.get(row["incident_id"], connection))
         return resolved
 
     def acknowledge(self, incident_id: str, now: datetime | None = None) -> dict[str, object]:
         timestamp = _iso(now or datetime.now(timezone.utc))
         with self._connect() as connection:
-            connection.execute("UPDATE incidents SET status='ACKNOWLEDGED' WHERE incident_id=? AND status='OPEN'", (incident_id,))
-            connection.execute("INSERT INTO incident_history (incident_id,status,at,details_json) VALUES (?,?,?,?)", (incident_id, "ACKNOWLEDGED", timestamp, "{}"))
+            connection.execute(
+                "UPDATE incidents SET status='ACKNOWLEDGED' WHERE incident_id=? AND status='OPEN'",
+                (incident_id,),
+            )
+            connection.execute(
+                "INSERT INTO incident_history (incident_id,status,at,details_json) VALUES (?,?,?,?)",
+                (incident_id, "ACKNOWLEDGED", timestamp, "{}"),
+            )
             return self.get(incident_id, connection)
 
     def open_incidents(self) -> list[dict[str, object]]:
         with self._connect() as connection:
-            return [self.get(row["incident_id"], connection) for row in connection.execute("SELECT * FROM incidents WHERE status IN ('OPEN','ACKNOWLEDGED') ORDER BY opened_at")]
+            rows = connection.execute(
+                "SELECT * FROM incidents WHERE status IN ('OPEN','ACKNOWLEDGED') ORDER BY opened_at"
+            )
+            return [self.get(row["incident_id"], connection) for row in rows]
 
     @staticmethod
     def get(incident_id: str, connection: sqlite3.Connection) -> dict[str, object]:
         row = connection.execute("SELECT * FROM incidents WHERE incident_id=?", (incident_id,)).fetchone()
         if row is None:
             raise KeyError(incident_id)
-        return {"incident_id": row["incident_id"], "incident_key": row["incident_key"], "rule_id": row["rule_id"], "severity": row["severity"], "title": row["title"], "status": row["status"], "opened_at": row["opened_at"], "last_seen_at": row["last_seen_at"], "resolved_at": row["resolved_at"], "evidence": json.loads(row["evidence_json"]), "impacted_routes": json.loads(row["routes_json"]), "recommendations": json.loads(row["recommendations_json"])}
+        return {
+            "incident_id": row["incident_id"], "incident_key": row["incident_key"],
+            "rule_id": row["rule_id"], "severity": row["severity"],
+            "title": row["title"], "status": row["status"],
+            "opened_at": row["opened_at"], "last_seen_at": row["last_seen_at"],
+            "resolved_at": row["resolved_at"], "evidence": json.loads(row["evidence_json"]),
+            "impacted_routes": json.loads(row["routes_json"]),
+            "recommendations": json.loads(row["recommendations_json"]),
+        }

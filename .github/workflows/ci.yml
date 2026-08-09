@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install test tools
-        run: python -m pip install --upgrade pytest ruff
+        run: python -m pip install --upgrade pytest ruff flake8
       - name: Run tests
         run: python -m pytest
       - name: Compile supported agent code
@@ -22,3 +22,5 @@ jobs:
         run: bash -n scripts/run_monitor.sh
       - name: Lint Python
         run: ruff check agent tests
+      - name: Check Python style
+        run: flake8 --jobs 1

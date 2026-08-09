@@ -7,7 +7,12 @@ import re
 from typing import Mapping
 
 
-_SENSITIVE_KEY = re.compile(r"(?:authorization|proxy[-_]authorization|cookie|set-cookie|password|passwd|secret|token|api[-_]?key|access[-_]?key|refresh[-_]?token|card[-_]?number|security[-_]?code|cvv)", re.IGNORECASE)
+_SENSITIVE_KEY = re.compile(
+    r"(?:authorization|proxy[-_]authorization|cookie|set-cookie|password|passwd|secret|"
+    r"token|api[-_]?key|access[-_]?key|refresh[-_]?token|card[-_]?number|"
+    r"security[-_]?code|cvv)",
+    re.IGNORECASE,
+)
 _BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
 
 
@@ -48,7 +53,11 @@ def normalize_row(row: Mapping[str, object]) -> tuple[datetime | None, int | Non
 def redact_record(value: object, *, replacement: str = "[REDACTED]") -> object:
     """Return a recursively redacted copy suitable for persistence/rendering."""
     if isinstance(value, Mapping):
-        return {str(key): replacement if _SENSITIVE_KEY.search(str(key)) else redact_record(item, replacement=replacement) for key, item in value.items()}
+        return {
+            str(key): replacement if _SENSITIVE_KEY.search(str(key))
+            else redact_record(item, replacement=replacement)
+            for key, item in value.items()
+        }
     if isinstance(value, list):
         return [redact_record(item, replacement=replacement) for item in value]
     if isinstance(value, tuple):

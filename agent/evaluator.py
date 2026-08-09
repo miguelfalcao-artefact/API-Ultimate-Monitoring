@@ -19,7 +19,10 @@ try:
     from .rules import IncidentCandidate, RulePolicy, evaluate_rules
     from .synthetic import check_endpoint
 except ImportError:  # pragma: no cover - exercised by direct CLI execution.
-    from config import CSV_PATH, INCIDENT_DB_PATH, alert_webhook_url, incident_recovery_seconds, monitoring_service, rolling_windows_minutes, synthetic_settings
+    from config import (
+        CSV_PATH, INCIDENT_DB_PATH, alert_webhook_url, incident_recovery_seconds,
+        monitoring_service, rolling_windows_minutes, synthetic_settings,
+    )
     from incidents import IncidentStore
     from metrics import rolling_metrics
     from notifications import incident_payload, send_webhook
@@ -35,13 +38,24 @@ def evaluate_once(csv_path: Path, database_path: Path) -> dict[str, object]:
     now = datetime.now(timezone.utc)
     windows = rolling_metrics(requests, now, rolling_windows_minutes())
     service, environment = monitoring_service()
-    candidates = evaluate_rules(rows, windows, RulePolicy.from_environment(), service=service, environment=environment, now=now)
+    candidates = evaluate_rules(
+        rows, windows, RulePolicy.from_environment(), service=service,
+        environment=environment, now=now,
+    )
     store = IncidentStore(database_path)
     synthetic_enabled, synthetic_url, synthetic_timeout, synthetic_expected = synthetic_settings()
     if synthetic_enabled:
         synthetic = check_endpoint(synthetic_url, synthetic_timeout, synthetic_expected)
         if not synthetic.ok:
-            candidates.append(IncidentCandidate("synthetic_availability", "critical", "Synthetic health check failed", f"synthetic:{service}:{environment}", {"url": synthetic.url, "status": synthetic.status, "error_code": synthetic.error_code, "message": synthetic.message}, (), ("Verify DNS, connectivity, TLS, and application health endpoint status.",)))
+            candidates.append(IncidentCandidate(
+                "synthetic_availability", "critical", "Synthetic health check failed",
+                f"synthetic:{service}:{environment}",
+                {
+                    "url": synthetic.url, "status": synthetic.status,
+                    "error_code": synthetic.error_code, "message": synthetic.message,
+                },
+                (), ("Verify DNS, connectivity, TLS, and application health endpoint status.",),
+            ))
     existing_keys = {incident["incident_key"] for incident in store.open_incidents()}
     incidents = [store.observe(candidate, now) for candidate in candidates]
     resolved = store.resolve_recovered((candidate.key for candidate in candidates), now, incident_recovery_seconds())
@@ -51,11 +65,21 @@ def evaluate_once(csv_path: Path, database_path: Path) -> dict[str, object]:
         for candidate, incident in zip(candidates, incidents):
             if candidate.key not in existing_keys:
                 delivery = send_webhook(webhook, incident_payload(incident, "incident_opened"))
-                deliveries.append({"incident_id": incident["incident_id"], "event": "incident_opened", "delivered": delivery.delivered, "status": delivery.status, "error": delivery.error})
+                deliveries.append({
+                    "incident_id": incident["incident_id"], "event": "incident_opened",
+                    "delivered": delivery.delivered, "status": delivery.status, "error": delivery.error,
+                })
         for incident in resolved:
             delivery = send_webhook(webhook, incident_payload(incident, "incident_resolved"))
-            deliveries.append({"incident_id": incident["incident_id"], "event": "incident_resolved", "delivered": delivery.delivered, "status": delivery.status, "error": delivery.error})
-    return {"status": "EVALUATED", "candidates": len(candidates), "opened_or_updated": incidents, "resolved": resolved, "deliveries": deliveries, "open": store.open_incidents(), "database": str(database_path)}
+            deliveries.append({
+                "incident_id": incident["incident_id"], "event": "incident_resolved",
+                "delivered": delivery.delivered, "status": delivery.status, "error": delivery.error,
+            })
+    return {
+        "status": "EVALUATED", "candidates": len(candidates), "opened_or_updated": incidents,
+        "resolved": resolved, "deliveries": deliveries, "open": store.open_incidents(),
+        "database": str(database_path),
+    }
 
 
 def main() -> int:

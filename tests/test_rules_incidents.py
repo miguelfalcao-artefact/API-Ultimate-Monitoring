@@ -12,8 +12,14 @@ from agent.rules import IncidentCandidate, RulePolicy, evaluate_rules
 class RulesIncidentTests(unittest.TestCase):
     def test_error_rule_and_incident_deduplication(self):
         now = datetime(2026, 8, 9, 12, tzinfo=timezone.utc)
-        rows = [{"event": "http_request", "ts": "2026-08-09T11:59:00Z", "status": "500", "latency_ms": "10", "route": "/checkout"} for _ in range(3)]
-        candidates = evaluate_rules(rows, rolling_metrics(rows, now, (1, 5)), RulePolicy(error_rate_limit_percent=1, min_requests_per_window=1), now=now)
+        rows = [{
+            "event": "http_request", "ts": "2026-08-09T11:59:00Z",
+            "status": "500", "latency_ms": "10", "route": "/checkout",
+        } for _ in range(3)]
+        candidates = evaluate_rules(
+            rows, rolling_metrics(rows, now, (1, 5)),
+            RulePolicy(error_rate_limit_percent=1, min_requests_per_window=1), now=now,
+        )
         self.assertEqual([candidate.rule_id for candidate in candidates], ["error_rate"])
         with tempfile.TemporaryDirectory() as directory:
             store = IncidentStore(Path(directory) / "incidents.sqlite")

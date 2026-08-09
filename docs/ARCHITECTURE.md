@@ -1,6 +1,6 @@
 # API Monitoring Project Architecture
 
-The runtime has a collector, evaluator, and dashboard process. The collector polls JSONL logs every 30 seconds and appends unseen, redacted records to one cumulative CSV. The evaluator watches the CSV, evaluates recent windows, and maintains incident state. The dashboard watches the CSV and incident store and atomically replaces one HTML dashboard when new information arrives.
+The runtime has a collector, evaluator, and dashboard process. The collector polls explicitly configured JSONL logs every 30 seconds and appends unseen, redacted records to one cumulative CSV. The evaluator watches the CSV, evaluates recent windows, and maintains incident state. The dashboard watches the CSV and incident store and atomically replaces one HTML dashboard when new information arrives.
 
 ```mermaid
 flowchart LR

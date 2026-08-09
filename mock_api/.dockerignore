@@ -1,9 +1,0 @@
-.git
-.gitignore
-.env
-logs/
-**/__pycache__/
-**/*.pyc
-*.md
-Makefile
-docker-compose.yml

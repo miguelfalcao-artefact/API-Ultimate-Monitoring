@@ -13,7 +13,10 @@ class DashboardTests(unittest.TestCase):
             root = Path(directory)
             source = root / "api.jsonl"
             csv_path = root / "runtime" / "logs.csv"
-            source.write_text('{"event":"http_request","status":200,"latency_ms":8,"route":"/health"}\n', encoding="utf-8")
+            source.write_text(
+                '{"event":"http_request","status":200,"latency_ms":8,"route":"/health"}\n',
+                encoding="utf-8",
+            )
             added, warnings = collect(source, csv_path, set())
             document, requests = render(csv_path, root)
             self.assertEqual((added, warnings, requests), (1, [], 1))
@@ -35,7 +38,11 @@ class DashboardTests(unittest.TestCase):
             root = Path(directory)
             csv_path = root / "logs.csv"
             row = {field: "" for field in FIELDS}
-            row.update({"event": "http_request", "status": "500", "latency_ms": "12", "route": "<script>alert(1)</script>", "error_code": "internal_error", "raw_json": '{"message":"<img src=x>"}'})
+            row.update({
+                "event": "http_request", "status": "500", "latency_ms": "12",
+                "route": "<script>alert(1)</script>", "error_code": "internal_error",
+                "raw_json": '{"message":"<img src=x>"}',
+            })
             with csv_path.open("w", newline="", encoding="utf-8") as stream:
                 writer = csv.DictWriter(stream, fieldnames=FIELDS)
                 writer.writeheader()
@@ -51,7 +58,10 @@ class DashboardTests(unittest.TestCase):
             root = Path(directory)
             csv_path = root / "logs.csv"
             row = {field: "" for field in FIELDS}
-            row.update({"event": "http_request", "ts": "2020-01-01T00:00:00Z", "status": "200", "latency_ms": "1", "route": "/old"})
+            row.update({
+                "event": "http_request", "ts": "2020-01-01T00:00:00Z",
+                "status": "200", "latency_ms": "1", "route": "/old",
+            })
             with csv_path.open("w", newline="", encoding="utf-8") as stream:
                 writer = csv.DictWriter(stream, fieldnames=FIELDS)
                 writer.writeheader()
