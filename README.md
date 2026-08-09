@@ -1,8 +1,8 @@
 # E-commerce API Diagnostic Agent
 
-This project monitors an e-commerce mock API with two independent agents: a collector stores every new log record in one cumulative CSV, and a dashboard agent reads that CSV and updates one HTML report.
+This project monitors an e-commerce mock API with three cooperating processes: a collector stores every new log record in one cumulative CSV, an evaluator detects rolling-window anomalies and maintains incidents, and a dashboard agent reads the CSV/incident store and updates one HTML report.
 
-The bundled mock API and traffic generator are local test fixtures and are excluded from version control. Production inputs are configured through environment variables, without changing agent code.
+The mock API and traffic generator are local test fixtures and are excluded from version control. Production inputs are configured through environment variables, without changing agent code.
 
 The collector checks the API log every **30 seconds**. The dashboard watches the CSV and rewrites the same HTML file only when the CSV changes.
 
@@ -15,12 +15,14 @@ agent/
 └── hermes/          Hermes Agent framework and api-log-diagnostics skill
 mock_api/            Observed e-commerce API source
 error_generator/
-├── gen_api_logs.py  Error and traffic generator
-└── logs/            API and domain-event JSONL inputs
+└── gen_api_logs.py  Error and traffic generator
+logs/
+├── api.jsonl        API and application JSONL input
+└── domain-events.jsonl  Business-event fixture (not yet correlated)
 scripts/
 └── run_monitor.sh   Continuous 30-second testing entry point
 reports/             One continuously updated HTML dashboard
-runtime/             Cumulative logs.csv data store
+runtime/             Cumulative logs.csv and SQLite incident state
 docs/
 └── ARCHITECTURE.md  Mermaid architecture documentation
 ```
@@ -36,9 +38,9 @@ docs/
 
 The monitor reads:
 
-- `error_generator/logs/api.jsonl` — generated request and application events, including rotated siblings such as `api.jsonl.1`.
-- `mock_api/logs/api.jsonl` — API runtime request events, including rotated siblings.
-- `error_generator/logs/domain-events.jsonl` — business events available for correlation.
+- `logs/api.jsonl` — configured request and application events, including rotated siblings such as `api.jsonl.1`.
+- Additional API JSONL files may be supplied through `API_LOG_PATHS`.
+- `logs/domain-events.jsonl` is a fixture for future correlation and is not currently ingested by the collector.
 - `mock_api/` — source code searched for matching routes and error definitions.
 
 ## Run one collection and dashboard update
@@ -77,8 +79,9 @@ The two agents:
 2. Use a stable SHA-256 record ID to append only unseen records to `runtime/logs.csv`.
 3. Preserve common fields as columns and every original field in `raw_json`.
 4. Read the CSV independently and calculate request, error, route, and latency metrics.
-5. Atomically update `reports/ecommerce-mock-api/dashboard.html` instead of creating timestamped reports.
-6. Serve the dashboard locally and update its content in the background without reloading the page.
+5. Evaluate rolling windows and persist deduplicated incidents in `runtime/incidents.sqlite`.
+6. Atomically update `reports/api/dashboard.html` instead of creating timestamped reports.
+7. Serve the dashboard locally and update its content in the background without reloading the page.
 
 ## Reports
 
@@ -86,10 +89,12 @@ The pipeline maintains only these active artifacts:
 
 ```text
 runtime/logs.csv
-reports/ecommerce-mock-api/dashboard.html
+reports/api/dashboard.html
 ```
 
 The HTML contains three fronts in the same live page: a non-technical business summary, detailed developer diagnostics, and a structured JSON payload for another agent. Recent request rows are clickable and reveal the original log JSON plus relevant application `file:line` matches for failed requests. Source matches are investigation candidates, not automatic proof of faulty code. The page has no remote scripts, fonts, or tracking. While the runner is active, open `http://127.0.0.1:8000/`; it checks for changed dashboard content every two seconds and updates without reloading.
+
+The evaluator uses recent windows and configurable thresholds to open, deduplicate, acknowledge, and resolve incidents in `runtime/incidents.sqlite`. Input records are redacted for common credentials and payment secrets before CSV persistence; record IDs still derive from the original event so rereads remain stable.
 
 ## Change the interval
 
@@ -108,14 +113,22 @@ The dashboard agent checks the CSV every two seconds by default, but does no wor
 python3 agent/monitor.py --once
 python3 agent/dashboard.py --once
 
+# Evaluate incidents once against the current CSV
+python3 agent/evaluator.py --once
+
 # Continuous 30-second test monitoring
 ./scripts/run_monitor.sh
 
 # Run the error generator when a new synthetic stream is needed
 python3 error_generator/gen_api_logs.py --out-dir error_generator/logs
+
+# Run the dependency-free regression suite
+python3 -m unittest discover -s tests -v
 ```
 
 The error generator runs until interrupted with `Ctrl+C`.
+
+Synthetic checks are disabled by default. Set `SYNTHETIC_ENABLED=true` and configure `SYNTHETIC_URL` in `.env` to enable an opt-in health check. Set `ALERT_WEBHOOK_URL` to deliver new and recovered incident notifications to a generic JSON webhook.
 
 ## Safety behavior
 
@@ -126,3 +139,11 @@ The error generator runs until interrupted with `Ctrl+C`.
 - CSV and HTML writes are flushed or atomic so the agents do not consume partial output.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data flow and component diagrams.
+See [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md) for the staged implementation plan.
+
+## Troubleshooting
+
+- **Missing log:** set `API_LOG_PATHS` to an existing JSONL file, or pass `--api-log` directly. The collector validates each configured source at startup.
+- **Invalid source root:** set `API_SOURCE_ROOT` to an existing directory. The dashboard uses it only for bounded source-code investigation hints.
+- **Port already in use:** set `DASHBOARD_PORT` to another local port, or run `python3 agent/dashboard.py --once` without `--serve`.
+- **No request metrics:** records are retained, but only `event=http_request` rows with numeric `status` and `latency_ms` are included in request aggregates.

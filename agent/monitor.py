@@ -12,7 +12,12 @@ import os
 import time
 from pathlib import Path
 
-from config import CSV_PATH, log_paths
+try:  # Supports both ``python agent/monitor.py`` and package imports.
+    from .config import CSV_PATH, log_paths
+    from .normalization import redact_record
+except ImportError:  # pragma: no cover - exercised by the CLI entry point.
+    from config import CSV_PATH, log_paths
+    from normalization import redact_record
 
 
 FIELDS = [
@@ -55,25 +60,26 @@ def collect(source: Path, destination: Path, known_ids: set[str]) -> tuple[int, 
             identifier = record_id(record)
             if identifier in known_ids:
                 continue
+            safe_record = redact_record(record)
             rows.append({
                 "record_id": identifier,
-                "ts": record.get("ts", ""),
-                "level": record.get("level", ""),
-                "service": record.get("service", ""),
-                "logger": record.get("logger", ""),
-                "event": record.get("event", ""),
-                "message": record.get("msg", record.get("message", "")),
-                "request_id": record.get("request_id", ""),
-                "method": record.get("method", ""),
-                "path": record.get("path", ""),
-                "route": record.get("route", ""),
-                "status": record.get("status", ""),
-                "latency_ms": record.get("latency_ms", ""),
-                "api_key_id": record.get("api_key_id", ""),
-                "tier": record.get("tier", ""),
-                "error_code": record.get("error_code", ""),
+                "ts": safe_record.get("ts", ""),
+                "level": safe_record.get("level", ""),
+                "service": safe_record.get("service", ""),
+                "logger": safe_record.get("logger", ""),
+                "event": safe_record.get("event", ""),
+                "message": safe_record.get("msg", safe_record.get("message", "")),
+                "request_id": safe_record.get("request_id", ""),
+                "method": safe_record.get("method", ""),
+                "path": safe_record.get("path", ""),
+                "route": safe_record.get("route", ""),
+                "status": safe_record.get("status", ""),
+                "latency_ms": safe_record.get("latency_ms", ""),
+                "api_key_id": safe_record.get("api_key_id", ""),
+                "tier": safe_record.get("tier", ""),
+                "error_code": safe_record.get("error_code", ""),
                 # Keeps every source field, including fields not promoted to columns.
-                "raw_json": json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+                "raw_json": json.dumps(safe_record, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
             })
             known_ids.add(identifier)
 
