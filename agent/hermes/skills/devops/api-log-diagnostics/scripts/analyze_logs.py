@@ -242,6 +242,12 @@ def markdown_error_table(details: list[dict]) -> str:
     return "\n".join(rows)
 
 
+def format_source_reference(ref: dict) -> str:
+    """Format one source match without nested quote-heavy f-string expressions."""
+    excerpt = str(ref["excerpt"]).replace("`", "'")
+    return f"  - `{ref['file']}:{ref['line']}` — `{excerpt}`"
+
+
 def markdown_error_evidence(details: list[dict]) -> str:
     if not details:
         return "No error evidence was available."
@@ -249,7 +255,10 @@ def markdown_error_evidence(details: list[dict]) -> str:
     for item in details:
         sample = item["sample"]
         references = item["code_references"]
-        source_text = "\n".join(f"  - `{ref['file']}:{ref['line']}` — `{ref['excerpt'].replace('`', "'")}`" for ref in references) if references else "  - No matching source line was found. Trace the endpoint handler and search for the error code."
+        if references:
+            source_text = "\n".join(format_source_reference(ref) for ref in references)
+        else:
+            source_text = "  - No matching source line was found. Trace the endpoint handler and search for the error code."
         sections.append(f"""### HTTP {item['status']} — `{item['error_code']}` on `{item['endpoint']}`
 
 - **Occurrences:** {item['count']}
